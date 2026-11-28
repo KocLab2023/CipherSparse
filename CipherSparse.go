@@ -121,14 +121,16 @@ func MatrixChainMult(dims [][2]int, flags []int, nnzRatio float64, scheme Scheme
 
 	fmt.Printf("  LogN=%d, Slots=%d, MaxLevel=%d\n", logN, maxSlots, maxLevel)
 
-	kh, err := NewKeyedHash()
+	// 生成 n+1 个独立哈希密钥（多密钥模式）
+	// n matrices need n+1 distinct keyed hashes
+	hks, err := NewKeyedHashes(n + 1)
 	if err != nil {
 		panic(err)
 	}
 
 	// ===== Step 3: 哈希映射 =====
 	fmt.Println("\n[Step 3] 索引哈希映射 ...")
-	hashedMatrices := HashSparseMatrices(matrices, kh)
+	hashedMatrices := HashSparseMatrices(matrices, hks)
 
 	// ===== Step 4: 路径匹配 =====
 	fmt.Println("\n[Step 4] 哈希路径匹配 ...")
@@ -201,13 +203,14 @@ func MatrixChainMult(dims [][2]int, flags []int, nnzRatio float64, scheme Scheme
 
 	// 一次性计算所有唯一值的哈希
 	// Compute hashes for unique values once
+	// Multi-key: first-matrix rows use hks[0], last-matrix cols use hks[n]
 	rowHashCache := make(map[int32]string, len(rowSet))
 	for rv := range rowSet {
-		rowHashCache[rv] = kh.HashIndex(int(rv))
+		rowHashCache[rv] = hks[0].HashIndex(int(rv))
 	}
 	colHashCache := make(map[int32]string, len(colSet))
 	for cv := range colSet {
-		colHashCache[cv] = kh.HashIndex(int(cv))
+		colHashCache[cv] = hks[n].HashIndex(int(cv))
 	}
 	fmt.Printf("  Unique rows=%d, Unique cols=%d, Hash compute: %d (was %d entries)\n",
 		len(rowSet), len(colSet), len(rowSet)+len(colSet), len(expanded.Entries))
@@ -467,8 +470,8 @@ func MatrixChainMult(dims [][2]int, flags []int, nnzRatio float64, scheme Scheme
 		c := int(plainResult.Col[i])
 		plainVal := plainResult.Val[i]
 
-		rowHash := kh.HashIndex(r)
-		colHash := kh.HashIndex(c)
+		rowHash := hks[0].HashIndex(r)
+		colHash := hks[n].HashIndex(c)
 
 		key := hashPair{rowHash, colHash}
 		entryIndices, found := hashToEntries[key]
@@ -535,7 +538,7 @@ func MatrixChainMult(dims [][2]int, flags []int, nnzRatio float64, scheme Scheme
 				fmt.Println("      - The plaintext entry has no corresponding encrypted path")
 				// 尝试诊断哈希值
 				fmt.Printf("    Row hash: %s, Col hash: %s\n",
-					kh.HashIndex(md.row), kh.HashIndex(md.col))
+					hks[0].HashIndex(md.row), hks[n].HashIndex(md.col))
 			} else {
 				fmt.Printf("    Decrypted sum: %.6f, Diff: %.6f\n", md.sumDec, md.diff)
 				fmt.Printf("    Contributing encrypted entries: %d\n", len(md.entryIndices))
@@ -596,7 +599,7 @@ func MatrixChainMult(dims [][2]int, flags []int, nnzRatio float64, scheme Scheme
 		fmt.Println("  ====== END DIAGNOSTICS ======")
 	}
 
-	kh = nil
+	hks = nil
 	matrices = nil
 	entrySlotsList = nil
 	decryptedValues = nil
