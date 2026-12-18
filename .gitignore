@@ -1,0 +1,30 @@
+# Binary
+sparsemm
+sparsemm.exe
+*.exe
+*.test
+*.out
+
+# Output artifacts (runtime-generated)
+mcmat_output/
+*.bin
+*.gob
+
+# Run logs
+run_output*.txt
+
+# Go vendor (optional, uncomment if vendoring)
+# vendor/
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Trae / AI tooling
+.trae/
